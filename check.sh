@@ -13,10 +13,17 @@ NOW_MSK="$(TZ=Europe/Moscow date '+%d.%m.%Y %H:%M')"
 : "${TELEGRAM_BOT_TOKEN:?Нет секрета TELEGRAM_BOT_TOKEN}"
 : "${TELEGRAM_CHAT_ID:?Нет секрета TELEGRAM_CHAT_ID}"
 
+# Ответ Telegram печатается целиком: в нём причина отказа (например, «chat not found»), токена там нет.
 send() {
-  curl -fsS --max-time 20 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+  local reply
+  reply="$(curl -sS --max-time 20 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
     --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-    --data-urlencode "text=$1" > /dev/null
+    --data-urlencode "text=$1")" || { echo "Telegram не ответил" >&2; return 1; }
+  if [[ "$reply" != *'"ok":true'* ]]; then
+    echo "Telegram отказал: $reply" >&2
+    echo "Проверьте: в боте-стороже нажат «Старт», TELEGRAM_CHAT_ID - ваш Id из @userinfobot, токен скопирован целиком." >&2
+    return 1
+  fi
 }
 
 # Пустая строка - всё отвечает; иначе список того, что не отвечает.
