@@ -1,0 +1,49 @@
+name: Сторож journalform.ru
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Прислать пробное сообщение в Telegram'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Проверка сайта
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEST: ${{ inputs.test || false }}
+        run: bash check.sh
+
+      - name: Запомнить состояние
+        run: |
+          if [[ -n "$(git status --porcelain status.txt)" ]]; then
+            git config user.name "watchdog"
+            git config user.email "watchdog@users.noreply.github.com"
+            git add status.txt
+            git commit -m "Состояние: $(head -n1 status.txt)"
+            git push
+          fi
+
+      # GitHub выключает расписание в репозитории, где 60 дней не было изменений. Каждый запуск включает его снова.
+      - name: Не дать расписанию уснуть
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/watchdog.yml/enable"
